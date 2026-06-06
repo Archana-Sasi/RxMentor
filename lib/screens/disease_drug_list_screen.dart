@@ -1,0 +1,188 @@
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../models/drug_model.dart';
+import '../data/drug_data.dart';
+import '../providers/language_provider.dart';
+import '../utils/app_colors.dart';
+import 'drug_detail_screen.dart';
+
+class DiseaseDrugListScreen extends StatefulWidget {
+  final String diseaseId;
+  final String diseaseName;
+
+  const DiseaseDrugListScreen({
+    super.key,
+    required this.diseaseId,
+    required this.diseaseName,
+  });
+
+  @override
+  State<DiseaseDrugListScreen> createState() => _DiseaseDrugListScreenState();
+}
+
+class _DiseaseDrugListScreenState extends State<DiseaseDrugListScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  List<DrugModel> _allDrugs = [];
+  List<DrugModel> _filteredDrugs = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDrugs();
+    _searchController.addListener(_onSearchChanged);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _loadDrugs() {
+    setState(() => _isLoading = true);
+    
+    // Get drugs for this disease
+    final drugs = DrugData.getDrugsByDisease(widget.diseaseId);
+    
+    // Sort alphabetically by generic name
+    drugs.sort((a, b) => a.genericName.compareTo(b.genericName));
+    
+    _allDrugs = drugs;
+    _filteredDrugs = drugs;
+    
+    setState(() => _isLoading = false);
+  }
+
+  void _onSearchChanged() {
+    final query = _searchController.text.toLowerCase();
+    setState(() => _filteredDrugs = _allDrugs.where((drug) {
+      final generic = drug.genericName.toLowerCase();
+      final brand = drug.brandNames.join(' ').toLowerCase();
+      return generic.contains(query) || brand.contains(query);
+    }).toList());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isTamil = context.watch<LanguageProvider>().isTamil;
+    // Helper for simple translations if needed, though most data is in English
+    String t(String text) => text; 
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.diseaseName),
+        centerTitle: true,
+        backgroundColor: Colors.white,
+        elevation: 0,
+        titleTextStyle: const TextStyle(
+          color: AppColors.textPrimary,
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
+        ),
+        iconTheme: const IconThemeData(color: AppColors.textPrimary),
+      ),
+      body: Column(
+        children: [
+          // Search Bar
+          Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: isTamil ? 'மருந்தைத் தேடுங்கள்...' : 'Search for a medicine...',
+                prefixIcon: const Icon(Icons.search, color: AppColors.textSecondary),
+                filled: true,
+                fillColor: AppColors.surface,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+            ),
+          ),
+
+          // Drug List
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _filteredDrugs.isEmpty
+                    ? Center(
+                        child: Text(
+                          isTamil ? 'மருந்துகள் எதுவும் காணப்படவில்லை' : 'No medicines found',
+                          style: const TextStyle(color: AppColors.textSecondary),
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: _filteredDrugs.length,
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        itemBuilder: (context, index) {
+                          final drug = _filteredDrugs[index];
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            elevation: 2,
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.all(16),
+                              title: Text(
+                                drug.genericName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    drug.brandNames.join(', '),
+                                    style: const TextStyle(
+                                      color: AppColors.textSecondary,
+                                      fontSize: 14,
+                                    ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primary.withOpacity(0.1),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      drug.doseForm,
+                                      style: const TextStyle(
+                                        color: AppColors.primary,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: AppColors.textSecondary),
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => DrugDetailScreen(drug: drug),
+                                  ),
+                                );
+                              },
+                            ),
+                          );
+                        },
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+}
